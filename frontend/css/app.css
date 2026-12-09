@@ -1,0 +1,63 @@
+@import 'tailwindcss';
+
+@source '../../backend/vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../backend/storage/framework/views/*.php';
+@source '../views/**/*.blade.php';
+@source '../js/**/*.js';
+
+@theme {
+    --font-sans: 'Plus Jakarta Sans', 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+    --font-mono: 'Plus Jakarta Sans', 'Inter', 'Segoe UI', system-ui, sans-serif;
+
+    /* Selaraskan utilitas teal & slate ke palet biru-hijau medis dari logo resmi */
+    --color-teal-50: #eef7fa;
+    --color-teal-100: #d6ecf3;
+    --color-teal-200: #b2dce9;
+    --color-teal-300: #7ec3da;
+    --color-teal-400: #42a3c4;
+    --color-teal-500: #1685ac;
+    --color-teal-600: #0d7499;
+    --color-teal-700: #0b6b8a;
+    --color-teal-800: #095670;
+    --color-teal-900: #08465c;
+    --color-teal-950: #052d3c;
+}
+
+@layer base {
+    body {
+        font-family: var(--font-sans);
+        background-color: #f4f6f9;
+        color: #1e293b;
+        font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+        -webkit-font-smoothing: antialiased;
+    }
+
+    .tabular-nums {
+        font-variant-numeric: tabular-nums;
+    }
+
+    /* Gunakan angka proporsional sejajar (tabular-nums) dari Plus Jakarta Sans tanpa gaya terminal/slashed-zero */
+    .code-data {
+        font-family: var(--font-sans);
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.005em;
+    }
+}
+
+@media print {
+    .no-print {
+        display: none !important;
+    }
+
+    body {
+        background-color: #ffffff !important;
+        color: #000000 !important;
+    }
+
+    .print-surface {
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+    }
+}
