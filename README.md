@@ -132,13 +132,13 @@ flowchart TD
 
 ## 4. Pembagian Tugas Anggota Kelompok 7
 
-| No | Nama Anggota | Branch Git | Modul Tanggung Jawab | File Utama (`backend/` & `frontend/`) |
-| :-: | :--- | :--- | :--- | :--- |
-| 1 | **Aulia** | `fitur-master-apm` | Master Data & Anjungan Mandiri (APM) | `MasterController.php`, `ApmController.php`, `MasterAndUserSeeder.php`, `frontend/views/master/`, `frontend/views/apm/` |
-| 2 | **Zaka** | `fitur-pasien-registrasi` | Loket Pendaftaran & Master Pasien | `PatientController.php`, `RegistrationController.php`, `PatientDirectorySeeder.php`, `frontend/views/patients/`, `frontend/views/registrations/` |
-| 3 | **Agnes** | `fitur-emr-poliklinik` | Poliklinik: Perawat & Dokter (EMR) | `MedicalRecordController.php`, `Icd10CatalogSeeder.php`, `frontend/views/emr/` |
-| 4 | **Audrey** | `fitur-farmasi-rajal` | Instalasi Farmasi Rawat Jalan (E-Resep) | `PharmacyController.php`, `MedicineFormularySeeder.php`, `frontend/views/pharmacy/` |
-| 5 | **Dino** | `fitur-kasir-laporan` | Kasir, Billing, Klaim JKN & Rekap Laporan | `BillingController.php`, `Billing.php`, `frontend/views/billing/` |
+| No | Nama Anggota | Modul & Ruang Lingkup Tanggung Jawab | File Utama (`backend/` & `frontend/`) |
+| :-: | :--- | :--- | :--- |
+| 1 | **Aulia** | Autentikasi Role, Layout Utama, Master Data (Poli & Dokter) & Anjungan Mandiri (APM) | `AuthController.php`, `DashboardController.php`, `MasterController.php`, `ApmController.php`, `MasterAndUserSeeder.php`, `frontend/views/layouts/`, `auth/`, `master/`, `apm/` |
+| 2 | **Zaka** | Loket Pendaftaran, Master Pasien (Auto No. RM) & Validasi Rujukan/SEP BPJS | `PatientController.php`, `RegistrationController.php`, `PatientDirectorySeeder.php`, `frontend/views/patients/`, `registrations/` |
+| 3 | **Agnes** | Poliklinik Perawat & Dokter (EMR: TTV, SOAP, Referensi ICD-10, Resume & SKDP) | `MedicalRecordController.php`, `Icd10CatalogSeeder.php`, `frontend/views/emr/` |
+| 4 | **Audrey** | Instalasi Farmasi Rawat Jalan (Antrean E-Resep, Telaah 3 Tepat, Stok & Riwayat Obat) | `PharmacyController.php`, `MedicineFormularySeeder.php`, `frontend/views/pharmacy/`, `master/medicines.blade.php` |
+| 5 | **Dino** | Kasir, Billing, Klaim JKN, Rekap Laporan, Tema UI & Branding, Setup Cloud DB & Integrasi E2E | `BillingController.php`, `Billing.php`, `frontend/views/billing/`, `frontend/css/app.css`, `frontend/assets/`, `NYALAKAN-SIMRS.bat`, `SimrsOutpatientFlowTest.php` |
 
 ---
 
