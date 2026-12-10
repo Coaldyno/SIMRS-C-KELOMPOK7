@@ -165,7 +165,7 @@ class MasterController extends Controller
             ? Medicine::query()->find($request->integer('edit'))
             : null;
 
-        $medicines = Medicine::query()->orderBy('code')->get();
+        $medicines = Medicine::query()->orderBy('code')->paginate(30)->withQueryString();
 
         return view('master.medicines', compact('medicines', 'editMedicine'));
     }
