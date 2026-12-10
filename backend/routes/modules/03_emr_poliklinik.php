@@ -1,5 +1,7 @@
 <?php
 
+// Modul EMR Poliklinik: skrining TTV, SOAP, ICD-10, dan surat kontrol (Agnes)git add -A
+
 use App\Http\Controllers\MedicalRecordController;
 use Illuminate\Support\Facades\Route;
 
