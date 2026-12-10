@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\ApmController;
+use App\Http\Controllers\EmployeeAccountController;
 use App\Http\Controllers\MasterController;
 use Illuminate\Support\Facades\Route;
 
@@ -14,6 +15,9 @@ Route::prefix('apm')->name('apm.')->group(function () {
 
 // Modul Master Data Rumah Sakit (Admin)
 Route::middleware(['auth', 'role:admin'])->prefix('master')->name('master.')->group(function () {
+    Route::get('/employee-accounts', [EmployeeAccountController::class, 'index'])->name('employee-accounts.index');
+    Route::post('/employee-accounts', [EmployeeAccountController::class, 'store'])->name('employee-accounts.store');
+
     Route::get('/polyclinics', [MasterController::class, 'polyclinics'])->name('polyclinics.index');
     Route::post('/polyclinics', [MasterController::class, 'storePolyclinic'])->name('polyclinics.store');
     Route::put('/polyclinics/{polyclinic}', [MasterController::class, 'updatePolyclinic'])->name('polyclinics.update');

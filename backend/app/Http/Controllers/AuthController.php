@@ -19,6 +19,7 @@ class AuthController extends Controller
 
         $demoAccounts = User::query()
             ->where('is_active', true)
+            ->whereIn('username', User::DEMO_USERNAMES)
             ->orderByRaw("CASE role WHEN 'admin' THEN 1 WHEN 'loket' THEN 2 WHEN 'perawat' THEN 3 WHEN 'dokter' THEN 4 WHEN 'farmasi' THEN 5 WHEN 'kasir' THEN 6 ELSE 99 END")
             ->get(['name', 'username', 'role']);
 

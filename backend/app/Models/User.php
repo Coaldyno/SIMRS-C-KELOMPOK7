@@ -17,6 +17,8 @@ class User extends Authenticatable
     /** @use HasFactory<UserFactory> */
     use HasFactory, Notifiable;
 
+    public const DEMO_USERNAMES = ['admin', 'loket', 'perawat', 'dokter', 'dokter.umum', 'farmasi', 'kasir'];
+
     /**
      * Role labels used across the hospital system.
      *

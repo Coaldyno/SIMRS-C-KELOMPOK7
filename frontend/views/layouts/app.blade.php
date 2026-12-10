@@ -162,6 +162,9 @@
                             <div class="px-3 mb-1.5 text-[11px] font-semibold text-slate-400">Pengaturan Master</div>
                             <div class="space-y-0.5">
                                 @if(\Illuminate\Support\Facades\Route::has('master.polyclinics.index'))
+                                    <a href="{{ route('master.employee-accounts.index') }}" class="{{ $navClass(request()->routeIs('master.employee-accounts.*')) }}">
+                                        <span>Akun Pegawai</span>
+                                    </a>
                                     <a href="{{ route('master.polyclinics.index') }}" class="{{ $navClass(request()->routeIs('master.polyclinics.*')) }}">
                                         <span>Unit Poliklinik</span>
                                     </a>
