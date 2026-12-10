@@ -244,9 +244,20 @@
                     <div class="text-xs font-bold text-slate-800">A — Assessment (Kode Diagnosa Utama ICD-10) <span class="text-rose-600">*</span></div>
                     <div class="grid grid-cols-1 md:grid-cols-12 gap-3">
                         <div class="md:col-span-5">
-                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Pilih Referensi Cepat ICD-10</label>
+                            <label for="icd10_search" class="block text-[11px] font-semibold text-slate-600 mb-1">Cari Referensi ICD-10</label>
+                            <input
+                                type="search"
+                                id="icd10_search"
+                                data-url="{{ route('emr.icd10.search') }}"
+                                maxlength="100"
+                                autocomplete="off"
+                                @disabled(! $canInputSoap)
+                                placeholder="Kode atau nama diagnosa"
+                                class="w-full px-3 py-2 mb-1.5 text-xs border border-slate-300 rounded bg-white"
+                            >
                             <select
                                 id="icd10_picker"
+                                aria-label="Pilih referensi ICD-10"
                                 onchange="applyIcd10Selection()"
                                 @disabled(! $canInputSoap)
                                 class="w-full px-3 py-2 text-xs border border-slate-300 rounded bg-white"
@@ -255,10 +266,10 @@
                                 @foreach($icd10Codes as $icd)
                                     <option
                                         value="{{ $icd->code }}"
-                                        data-name="{{ $icd->name_id }}"
+                                        data-name="{{ $icd->displayName() }}"
                                         @selected(old('icd10_code', $mr?->icd10_code) === $icd->code)
                                     >
-                                        {{ $icd->code }} — {{ $icd->name_id }}
+                                        {{ $icd->code }} — {{ $icd->displayName() }}
                                     </option>
                                 @endforeach
                             </select>
@@ -530,6 +541,51 @@
         const selected = picker.options[picker.selectedIndex];
         document.getElementById('icd10_code_input').value = picker.value;
         document.getElementById('diagnosis_name_input').value = selected.dataset.name || '';
+    }
+
+    const icdSearch = document.getElementById('icd10_search');
+    const icdPicker = document.getElementById('icd10_picker');
+    if (icdSearch && !icdSearch.disabled && icdPicker) {
+        const initialOptions = Array.from(icdPicker.options);
+        let searchTimer;
+        let searchVersion = 0;
+
+        icdSearch.addEventListener('input', () => {
+            const query = icdSearch.value.trim();
+            const version = ++searchVersion;
+            clearTimeout(searchTimer);
+
+            if (!query) {
+                icdPicker.replaceChildren(...initialOptions);
+                icdPicker.value = document.getElementById('icd10_code_input').value;
+                if (icdPicker.selectedIndex < 0) icdPicker.selectedIndex = 0;
+                return;
+            }
+
+            icdPicker.replaceChildren(new Option('Mencari…', ''));
+            searchTimer = setTimeout(async () => {
+                const url = new URL(icdSearch.dataset.url, window.location.href);
+                url.searchParams.set('q', query);
+
+                try {
+                    const response = await fetch(url, { headers: { Accept: 'application/json' } });
+                    if (!response.ok) throw new Error('ICD-10 search failed');
+                    const codes = await response.json();
+                    if (version !== searchVersion) return;
+
+                    icdPicker.replaceChildren(new Option(codes.length ? 'Pilih hasil pencarian' : 'Kode tidak ditemukan', ''));
+                    for (const { code, name } of codes) {
+                        const option = new Option(`${code} — ${name}`, code);
+                        option.dataset.name = name;
+                        icdPicker.add(option);
+                    }
+                } catch {
+                    if (version === searchVersion) {
+                        icdPicker.replaceChildren(new Option('Pencarian gagal. Coba lagi.', ''));
+                    }
+                }
+            }, 250);
+        });
     }
 
     function toggleFollowUpFields() {

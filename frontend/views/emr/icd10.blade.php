@@ -2,7 +2,7 @@
 
 @section('title', 'Katalog Diagnosa ICD-10')
 @section('page_title', 'Referensi Katalog Kode Diagnosa ICD-10 Rawat Jalan')
-@section('page_subtitle', 'Daftar standar kode penyakit WHO ICD-10 untuk keseragaman asesmen medis poliklinik dan verifikasi klaim JKN')
+@section('page_subtitle', 'Daftar kode ICD-10 untuk asesmen medis poliklinik dan verifikasi klaim JKN')
 
 @section('header_actions')
     <a href="{{ route('emr.index') }}" class="px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold">
@@ -24,11 +24,11 @@
                 >
             </div>
             <div class="sm:col-span-3">
-                <label class="block text-xs font-medium text-slate-600 mb-1">Kelompok Bab ICD-10</label>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Awalan Kode ICD-10</label>
                 <select name="chapter" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-md bg-white focus:outline-none focus:border-[#0B6B8A]">
-                    <option value="">Semua Bab (A–Z)</option>
-                    @foreach(['A' => 'A — Penyakit Infeksi', 'E' => 'E — Endokrin & Metabolik', 'G' => 'G — Sistem Saraf', 'H' => 'H — Mata & Telinga', 'I' => 'I — Kardiovaskular', 'J' => 'J — Sistem Pernapasan', 'K' => 'K — Pencernaan & Gigi', 'L' => 'L — Kulit', 'M' => 'M — Muskuloskeletal', 'N' => 'N — Genitourinari', 'R' => 'R — Gejala Umum'] as $ch => $label)
-                        <option value="{{ $ch }}" @selected($chapter === $ch)>{{ $label }}</option>
+                    <option value="">Semua Kode (A–Z)</option>
+                    @foreach(range('A', 'Z') as $prefix)
+                        <option value="{{ $prefix }}" @selected($chapter === $prefix)>{{ $prefix }}</option>
                     @endforeach
                 </select>
             </div>
@@ -45,16 +45,16 @@
 
     <div class="bg-white border border-slate-200/90 rounded-lg overflow-hidden">
         <div class="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between">
-            <h2 class="text-sm font-semibold text-slate-900">Daftar Kode Diagnosa Tersedia</h2>
-            <span class="text-xs code-data text-slate-500">{{ $codes->count() }} kode referensi</span>
+            <h2 class="text-sm font-semibold text-slate-900">Daftar ICD-10</h2>
+            <span class="text-xs code-data text-slate-500">{{ $codes->total() }} kode referensi</span>
         </div>
         <div class="overflow-x-auto">
             <table class="w-full text-left border-collapse text-xs">
                 <thead>
                     <tr class="border-b border-slate-200 font-semibold text-slate-500 bg-slate-50/70">
                         <th class="py-3 px-4 w-28">Kode ICD-10</th>
-                        <th class="py-3 px-3">Nama Diagnosa Klinis (Bahasa Indonesia)</th>
-                        <th class="py-3 px-3">Terminologi Internasional (WHO)</th>
+                        <th class="py-3 px-3">Diagnosa</th>
+                        <th class="py-3 px-3">Diagnosis</th>
                         <th class="py-3 px-4 text-center w-32">Frekuensi Kasus</th>
                     </tr>
                 </thead>
@@ -66,7 +66,7 @@
                                     {{ $item->code }}
                                 </span>
                             </td>
-                            <td class="py-3 px-3 font-semibold text-slate-900">{{ $item->name_id }}</td>
+                            <td class="py-3 px-3 font-semibold text-slate-900">{{ $item->name_id ?: '—' }}</td>
                             <td class="py-3 px-3 text-slate-500 italic">{{ $item->name_en ?: '-' }}</td>
                             <td class="py-3 px-4 text-center code-data font-semibold text-slate-700">
                                 {{ (int) ($usageCounts[$item->code] ?? 0) }} kasus
@@ -80,5 +80,10 @@
                 </tbody>
             </table>
         </div>
+        @if($codes->hasPages())
+            <div class="border-t border-slate-200 px-4 py-3">
+                {{ $codes->links() }}
+            </div>
+        @endif
     </div>
 @endsection

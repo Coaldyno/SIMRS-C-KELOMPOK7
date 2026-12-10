@@ -11,6 +11,7 @@ use App\Models\Polyclinic;
 use App\Models\Prescription;
 use App\Models\PrescriptionItem;
 use App\Models\Registration;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -62,7 +63,7 @@ class MedicalRecordController extends Controller
             ->with('success', "Pasien {$registration->patient->name} ({$registration->queue_code}) dipanggil ke ruang periksa. Status kunjungan: DIPERIKSA.");
     }
 
-    public function examine(Registration $registration): View
+    public function examine(Request $request, Registration $registration): View
     {
         if ($registration->status === 'menunggu') {
             $registration->update([
@@ -90,7 +91,12 @@ class MedicalRecordController extends Controller
             ->limit(5)
             ->get();
 
-        $icd10Codes = Icd10Code::query()->orderBy('code')->get();
+        $selectedCode = (string) $request->old('icd10_code', $registration->medicalRecord?->icd10_code);
+        $icd10Codes = Icd10Code::query()
+            ->orderByRaw("CASE WHEN code = ? THEN 0 WHEN name_id <> '' THEN 1 ELSE 2 END", [$selectedCode])
+            ->orderBy('code')
+            ->limit(50)
+            ->get();
         $medicines = Medicine::query()->where('is_active', true)->orderBy('name')->get();
         $otherPolyclinics = Polyclinic::query()
             ->where('is_active', true)
@@ -184,7 +190,7 @@ class MedicalRecordController extends Controller
         ]);
 
         $icdRecord = Icd10Code::query()->where('code', strtoupper(trim($validated['icd10_code'])))->first();
-        $diagnosisName = ($validated['diagnosis_name'] ?? null) ?: ($icdRecord?->name_id ?? 'Diagnosa Klinis Rawat Jalan');
+        $diagnosisName = ($validated['diagnosis_name'] ?? null) ?: ($icdRecord?->displayName() ?: 'Diagnosa Klinis Rawat Jalan');
 
         $validPrescriptionRows = collect($validated['items'] ?? [])
             ->filter(fn ($row) => ! empty($row['medicine_id']) && ! empty($row['quantity']))
@@ -368,24 +374,35 @@ class MedicalRecordController extends Controller
         $chapter = strtoupper(trim((string) $request->query('chapter', '')));
 
         $codes = Icd10Code::query()
-            ->when($search !== '', function ($query) use ($search) {
-                $query->where(function ($sub) use ($search) {
-                    $sub->where('code', 'like', "%{$search}%")
-                        ->orWhere('name_id', 'like', "%{$search}%")
-                        ->orWhere('name_en', 'like', "%{$search}%");
-                });
-            })
+            ->matching($search)
             ->when($chapter !== '', fn ($q) => $q->where('code', 'like', "{$chapter}%"))
             ->orderBy('code')
-            ->get();
+            ->paginate(50)
+            ->withQueryString();
 
         $usageCounts = MedicalRecord::query()
-            ->whereNotNull('icd10_code')
+            ->whereIn('icd10_code', $codes->pluck('code'))
             ->selectRaw('icd10_code, COUNT(*) as total')
             ->groupBy('icd10_code')
             ->pluck('total', 'icd10_code');
 
         return view('emr.icd10', compact('codes', 'usageCounts', 'search', 'chapter'));
+    }
+
+    public function searchIcd10(Request $request): JsonResponse
+    {
+        $validated = $request->validate(['q' => ['required', 'string', 'max:100']]);
+        $search = trim($validated['q']);
+
+        $codes = Icd10Code::query()
+            ->matching($search)
+            ->orderByRaw('CASE WHEN code = ? THEN 0 ELSE 1 END', [strtoupper($search)])
+            ->orderBy('code')
+            ->limit(25)
+            ->get(['code', 'name_id', 'name_en'])
+            ->map(fn (Icd10Code $item) => ['code' => $item->code, 'name' => $item->displayName()]);
+
+        return response()->json($codes);
     }
 
     public function printFollowUpLetter(Registration $registration): View
