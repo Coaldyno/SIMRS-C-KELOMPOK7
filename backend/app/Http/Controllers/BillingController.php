@@ -19,7 +19,7 @@ class BillingController extends Controller
         $tab = $request->query('tab', 'all');
 
         $completedRegistrations = Registration::query()
-            ->with(['patient', 'polyclinic', 'doctor', 'medicalRecord', 'prescription.items', 'billing.cashier'])
+            ->with(['patient', 'polyclinic', 'doctor', 'medicalRecord', 'prescription.items', 'prescriptions.items', 'billing.cashier'])
             ->whereDate('registration_date', $date)
             ->where('status', '!=', 'batal')
             ->orderByRaw("CASE status WHEN 'selesai' THEN 1 WHEN 'diperiksa' THEN 2 WHEN 'menunggu' THEN 3 ELSE 99 END")
@@ -93,6 +93,8 @@ class BillingController extends Controller
             'medicalRecord',
             'prescription.items.medicine',
             'prescription.pharmacist',
+            'prescriptions.items.medicine',
+            'prescriptions.pharmacist',
             'billing.cashier',
         ]);
 
@@ -206,6 +208,7 @@ class BillingController extends Controller
             'doctor',
             'medicalRecord',
             'prescription.items.medicine',
+            'prescriptions.items.medicine',
             'billing.cashier',
         ]);
 

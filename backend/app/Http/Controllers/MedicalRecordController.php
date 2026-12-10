@@ -77,6 +77,8 @@ class MedicalRecordController extends Controller
             'doctor',
             'medicalRecord.nurse',
             'prescription.items.medicine',
+            'prescriptions.items.medicine',
+            'prescriptions.pharmacist',
         ]);
 
         $previousRecords = MedicalRecord::query()
@@ -236,42 +238,54 @@ class MedicalRecordController extends Controller
                 ]);
             }
 
-            if (! $isDiagnosticPending) {
-                $dateStr = $registration->registration_date->format('Y-m-d');
+            $dateStr = $registration->registration_date->format('Y-m-d');
+            $pendingPrescription = $registration->prescriptions()
+                ->where('status', '!=', 'diserahkan')
+                ->latest('id')
+                ->first();
 
-                if ($validPrescriptionRows->isNotEmpty()) {
-                    $prescription = Prescription::updateOrCreate(
-                        ['registration_id' => $registration->id],
-                        [
-                            'prescription_number' => $registration->prescription?->prescription_number ?? Prescription::generatePrescriptionNumber($dateStr),
-                            'medical_record_id' => $medicalRecord->id,
-                            'status' => $registration->prescription?->status === 'diserahkan' ? 'diserahkan' : 'menunggu',
-                        ]
-                    );
-
-                    if ($prescription->status !== 'diserahkan') {
-                        $prescription->items()->delete();
-
-                        foreach ($validPrescriptionRows as $row) {
-                            $medicine = Medicine::query()->findOrFail($row['medicine_id']);
-                            $qty = (int) $row['quantity'];
-                            $unitPrice = (float) $medicine->price;
-
-                            PrescriptionItem::create([
-                                'prescription_id' => $prescription->id,
-                                'medicine_id' => $medicine->id,
-                                'quantity' => $qty,
-                                'dosage' => ($row['dosage'] ?? null) ?: '3 x 1 sehari',
-                                'instructions' => $row['instructions'] ?? 'Sesudah makan',
-                                'unit_price' => $unitPrice,
-                                'subtotal' => $qty * $unitPrice,
-                            ]);
-                        }
-                    }
-                } elseif ($registration->prescription && $registration->prescription->status !== 'diserahkan') {
-                    $registration->prescription->delete();
+            if ($validPrescriptionRows->isNotEmpty()) {
+                if ($pendingPrescription) {
+                    $pendingPrescription->update([
+                        'medical_record_id' => $medicalRecord->id,
+                    ]);
+                    $prescription = $pendingPrescription;
+                } else {
+                    $prescription = Prescription::create([
+                        'prescription_number' => Prescription::generatePrescriptionNumber($dateStr),
+                        'registration_id' => $registration->id,
+                        'medical_record_id' => $medicalRecord->id,
+                        'status' => 'menunggu',
+                    ]);
                 }
 
+                $prescription->items()->delete();
+
+                foreach ($validPrescriptionRows as $row) {
+                    $medicine = Medicine::query()->findOrFail($row['medicine_id']);
+                    $qty = (int) $row['quantity'];
+                    $unitPrice = (float) $medicine->price;
+
+                    PrescriptionItem::create([
+                        'prescription_id' => $prescription->id,
+                        'medicine_id' => $medicine->id,
+                        'quantity' => $qty,
+                        'dosage' => ($row['dosage'] ?? null) ?: '3 x 1 sehari',
+                        'instructions' => $row['instructions'] ?? 'Sesudah makan',
+                        'unit_price' => $unitPrice,
+                        'subtotal' => $qty * $unitPrice,
+                    ]);
+                }
+            } elseif ($pendingPrescription) {
+                $pendingPrescription->delete();
+            }
+
+            $hasAnyPrescription = $registration->prescriptions()->exists();
+            if ($medicalRecord->has_prescription !== $hasAnyPrescription) {
+                $medicalRecord->update(['has_prescription' => $hasAnyPrescription]);
+            }
+
+            if (! $isDiagnosticPending) {
                 $registration->update([
                     'status' => 'selesai',
                     'completed_at' => now(),
@@ -318,16 +332,22 @@ class MedicalRecordController extends Controller
                 }
 
                 $registration->unsetRelation('prescription');
-                Billing::syncFromRegistration($registration->fresh(['polyclinic', 'doctor', 'prescription.items', 'billing']));
+                $registration->unsetRelation('prescriptions');
+                Billing::syncFromRegistration($registration->fresh(['polyclinic', 'doctor', 'prescriptions.items', 'billing']));
             }
         });
 
         if ($isDiagnosticPending) {
+            $rxNote = $validPrescriptionRows->isNotEmpty()
+                ? ' E-Resep awal telah disimpan dan langsung diteruskan ke antrean Depo Farmasi.'
+                : '';
+
             return redirect()->route('emr.examine', $registration)
-                ->with('success', 'Order Penunjang Diagnostik (Lab/Radiologi) dicatat. Status kunjungan tetap DIPERIKSA hingga hasil penunjang dievaluasi dokter.');
+                ->with('success', "Order Penunjang Diagnostik (Lab/Radiologi) dicatat.{$rxNote} Status kunjungan tetap DIPERIKSA hingga hasil penunjang dievaluasi dokter.");
         }
 
-        $nextDestination = $validPrescriptionRows->isNotEmpty()
+        $hasAnyRx = $registration->prescriptions()->exists();
+        $nextDestination = $hasAnyRx
             ? 'E-Resep otomatis diteruskan ke antrean Depo Farmasi IRJ.'
             : 'Tanpa E-Resep — pasien langsung diteruskan ke Kasir / Verifikasi Klaim JKN.';
 
@@ -337,7 +357,7 @@ class MedicalRecordController extends Controller
 
     public function printResume(Registration $registration): View
     {
-        $registration->load(['patient', 'polyclinic', 'doctor', 'medicalRecord.referredPolyclinic', 'prescription.items.medicine']);
+        $registration->load(['patient', 'polyclinic', 'doctor', 'medicalRecord.referredPolyclinic', 'prescription.items.medicine', 'prescriptions.items.medicine']);
 
         return view('emr.print_resume', compact('registration'));
     }

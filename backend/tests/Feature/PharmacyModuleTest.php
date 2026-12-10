@@ -104,8 +104,10 @@ class PharmacyModuleTest extends TestCase
         $this->seed(DatabaseSeeder::class);
         $farmasi = User::query()->where('username', 'farmasi')->firstOrFail();
 
+        Medicine::query()->where('code', 'OBT-026')->update(['stock' => 12]);
+
         $this->actingAs($farmasi)
-            ->get(route('pharmacy.stock', ['stock_filter' => 'menipis']))
+            ->get(route('pharmacy.stock', ['stock_filter' => 'low']))
             ->assertOk()
             ->assertSee('Azithromycin 500 mg');
 
@@ -118,5 +120,21 @@ class PharmacyModuleTest extends TestCase
             ]))
             ->assertOk()
             ->assertSee($dispensed->prescription_number);
+    }
+
+    public function test_pharmacist_can_restock_medicine_directly_from_stock_monitoring(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $farmasi = User::query()->where('username', 'farmasi')->firstOrFail();
+        $medicine = Medicine::query()->where('code', 'OBT-026')->firstOrFail();
+        $beforeStock = $medicine->stock;
+
+        $this->actingAs($farmasi)
+            ->post(route('pharmacy.stock.restock', $medicine), [
+                'add_stock' => 50,
+            ])
+            ->assertRedirect(route('pharmacy.stock'));
+
+        $this->assertSame($beforeStock + 50, $medicine->fresh()->stock);
     }
 }

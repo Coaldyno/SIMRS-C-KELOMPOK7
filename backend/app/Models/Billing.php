@@ -78,13 +78,13 @@ class Billing extends Model
 
     public static function syncFromRegistration(Registration $registration): self
     {
-        $registration->loadMissing(['polyclinic', 'doctor', 'prescription.items', 'billing']);
+        $registration->loadMissing(['polyclinic', 'doctor', 'prescriptions.items', 'billing']);
 
         $regFee = (float) ($registration->polyclinic->registration_fee ?? 0);
         $consultFee = (float) ($registration->doctor->consultation_fee ?? 0);
-        $medTotal = $registration->prescription
-            ? (float) $registration->prescription->items->sum('subtotal')
-            : 0.0;
+        $medTotal = (float) $registration->prescriptions->sum(
+            fn (Prescription $prescription) => (float) $prescription->items->sum('subtotal')
+        );
 
         $grandTotal = $regFee + $consultFee + $medTotal;
         $dateStr = $registration->registration_date

@@ -73,16 +73,16 @@
                     <td class="py-2 px-2 text-right code-data">Rp {{ number_format((float) $billing->consultation_fee, 0, ',', '.') }}</td>
                     <td class="py-2 px-2 text-right code-data">Rp {{ number_format((float) $billing->consultation_fee, 0, ',', '.') }}</td>
                 </tr>
-                @if($registration->prescription)
-                    @foreach($registration->prescription->items as $item)
+                @foreach($registration->prescriptions as $rx)
+                    @foreach($rx->items as $item)
                         <tr>
-                            <td class="py-2 px-2">Obat: {{ $item->medicine->name }}</td>
+                            <td class="py-2 px-2">Obat ({{ $rx->prescription_number }}): {{ $item->medicine->name }}</td>
                             <td class="py-2 px-2 text-center code-data">{{ $item->quantity }}</td>
                             <td class="py-2 px-2 text-right code-data">Rp {{ number_format((float) $item->unit_price, 0, ',', '.') }}</td>
                             <td class="py-2 px-2 text-right code-data">Rp {{ number_format((float) $item->subtotal, 0, ',', '.') }}</td>
                         </tr>
                     @endforeach
-                @endif
+                @endforeach
             </tbody>
             <tfoot>
                 <tr class="border-t-2 border-slate-900 font-bold text-sm">

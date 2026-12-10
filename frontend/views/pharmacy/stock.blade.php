@@ -95,7 +95,8 @@
                             <th class="py-3 px-3 text-right">Harga Satuan</th>
                             <th class="py-3 px-3 text-center">Terpakai</th>
                             <th class="py-3 px-3 text-center">Sisa Stok</th>
-                            <th class="py-3 px-4">Status</th>
+                            <th class="py-3 px-3">Status</th>
+                            <th class="py-3 px-4 text-right">Tambah Stok</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
@@ -115,7 +116,7 @@
                                 <td class="py-3 px-3 text-center font-bold code-data {{ $med->stock <= 25 ? 'text-rose-700' : 'text-slate-900' }}">
                                     {{ $med->stock }}
                                 </td>
-                                <td class="py-3 px-4">
+                                <td class="py-3 px-3">
                                     @if($med->stock <= 0)
                                         <span class="inline-block px-2 py-0.5 text-[11px] font-medium rounded border bg-rose-50 text-rose-800 border-rose-200">Habis</span>
                                     @elseif($med->stock <= 25)
@@ -124,10 +125,27 @@
                                         <span class="inline-block px-2 py-0.5 text-[11px] font-medium rounded border bg-emerald-50 text-emerald-800 border-emerald-200">Aman</span>
                                     @endif
                                 </td>
+                                <td class="py-3 px-4 text-right">
+                                    <form method="POST" action="{{ route('pharmacy.stock.restock', $med) }}" class="inline-flex items-center gap-1.5">
+                                        @csrf
+                                        <input
+                                            type="number"
+                                            name="add_stock"
+                                            min="1"
+                                            max="100000"
+                                            placeholder="+Jml"
+                                            required
+                                            class="w-16 px-2 py-1 text-[11px] code-data border border-slate-300 rounded focus:outline-none focus:border-[#0B6B8A]"
+                                        >
+                                        <button type="submit" class="px-2.5 py-1 rounded bg-[#0B6B8A] hover:bg-[#08546d] text-white text-[11px] font-semibold cursor-pointer">
+                                            + Stok
+                                        </button>
+                                    </form>
+                                </td>
                             </tr>
                         @empty
                             <tr>
-                                <td colspan="6" class="py-8 text-center text-slate-500">Tidak ada item obat yang sesuai kriteria pencarian.</td>
+                                <td colspan="7" class="py-8 text-center text-slate-500">Tidak ada item obat yang sesuai kriteria pencarian.</td>
                             </tr>
                         @endforelse
                     </tbody>

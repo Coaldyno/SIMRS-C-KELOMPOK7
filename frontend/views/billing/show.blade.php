@@ -18,15 +18,16 @@
 @section('content')
     @php
         $mr = $registration->medicalRecord;
-        $presc = $registration->prescription;
+        $prescriptions = $registration->prescriptions;
+        $pendingPresc = $prescriptions->firstWhere('status', '!=', 'diserahkan');
         $isReady = $registration->isReadyForBilling();
         $isSettled = in_array($billing->status, ['lunas', 'klaim_terverifikasi'], true);
     @endphp
 
     @if(! $isReady)
         <div class="mb-5 px-4 py-3 rounded border border-amber-300 bg-amber-50 text-amber-950 text-xs font-medium">
-            <strong>Perhatian:</strong> Pasien ini memiliki E-Resep (<strong>{{ $presc?->prescription_number }}</strong>) yang masih berstatus
-            <strong class="uppercase">{{ $presc?->status }}</strong> di Depo Farmasi IRJ. Penyelesaian akhir Kasir/Klaim dapat dilakukan setelah apoteker mengonfirmasi penyerahan obat.
+            <strong>Perhatian:</strong> Pasien ini memiliki E-Resep (<strong>{{ $pendingPresc?->prescription_number }}</strong>) yang masih berstatus
+            <strong class="uppercase">{{ $pendingPresc?->status }}</strong> di Depo Farmasi IRJ. Penyelesaian akhir Kasir/Klaim dapat dilakukan setelah seluruh resep obat diserahkan oleh apoteker.
         </div>
     @endif
 
@@ -91,27 +92,34 @@
                             <td class="py-2.5 text-right font-semibold code-data">Rp {{ number_format((float) $billing->consultation_fee, 0, ',', '.') }}</td>
                         </tr>
 
-                        {{-- Rincian Obat Farmasi --}}
+                        {{-- Rincian Obat Farmasi (Mendukung Multi-Resep / Resep Susulan) --}}
                         <tr class="bg-slate-50/70">
                             <td colspan="4" class="py-2 px-2 font-semibold text-slate-700">
                                 3. Rincian Obat Instalasi Farmasi IRJ
-                                @if($presc)
-                                    <span class="code-data text-[11px] text-slate-500">({{ $presc->prescription_number }} · Status: {{ strtoupper($presc->status) }})</span>
+                                @if($prescriptions->isNotEmpty())
+                                    <span class="code-data text-[11px] text-slate-500">({{ $prescriptions->count() }} E-Resep)</span>
                                 @endif
                             </td>
                         </tr>
 
-                        @if($presc && $presc->items->isNotEmpty())
-                            @foreach($presc->items as $item)
-                                <tr>
-                                    <td class="py-2 pl-4">
-                                        <div class="text-slate-800">{{ $item->medicine->name }}</div>
-                                        <div class="text-[11px] text-slate-500">{{ $item->dosage }}</div>
+                        @if($prescriptions->isNotEmpty())
+                            @foreach($prescriptions as $rx)
+                                <tr class="bg-slate-50/40">
+                                    <td colspan="4" class="py-1.5 pl-4 text-[11px] font-semibold text-[#0B6B8A] code-data">
+                                        {{ $rx->prescription_number }} · Status: {{ strtoupper($rx->status) }}
                                     </td>
-                                    <td class="py-2 text-center code-data">{{ $item->quantity }} {{ $item->medicine->unit }}</td>
-                                    <td class="py-2 text-right code-data">Rp {{ number_format((float) $item->unit_price, 0, ',', '.') }}</td>
-                                    <td class="py-2 text-right code-data font-medium">Rp {{ number_format((float) $item->subtotal, 0, ',', '.') }}</td>
                                 </tr>
+                                @foreach($rx->items as $item)
+                                    <tr>
+                                        <td class="py-2 pl-6">
+                                            <div class="text-slate-800">{{ $item->medicine->name }}</div>
+                                            <div class="text-[11px] text-slate-500">{{ $item->dosage }}</div>
+                                        </td>
+                                        <td class="py-2 text-center code-data">{{ $item->quantity }} {{ $item->medicine->unit }}</td>
+                                        <td class="py-2 text-right code-data">Rp {{ number_format((float) $item->unit_price, 0, ',', '.') }}</td>
+                                        <td class="py-2 text-right code-data font-medium">Rp {{ number_format((float) $item->subtotal, 0, ',', '.') }}</td>
+                                    </tr>
+                                @endforeach
                             @endforeach
                         @else
                             <tr>

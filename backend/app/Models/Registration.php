@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 #[Fillable([
@@ -74,7 +75,12 @@ class Registration extends Model
 
     public function prescription(): HasOne
     {
-        return $this->hasOne(Prescription::class);
+        return $this->hasOne(Prescription::class)->latestOfMany();
+    }
+
+    public function prescriptions(): HasMany
+    {
+        return $this->hasMany(Prescription::class)->orderBy('id');
     }
 
     public function billing(): HasOne
@@ -142,7 +148,11 @@ class Registration extends Model
             return false;
         }
 
-        if ($this->prescription && $this->prescription->status !== 'diserahkan') {
+        $prescriptions = $this->relationLoaded('prescriptions')
+            ? $this->prescriptions
+            : $this->prescriptions()->get();
+
+        if ($prescriptions->contains(fn (Prescription $p) => $p->status !== 'diserahkan')) {
             return false;
         }
 
@@ -163,7 +173,11 @@ class Registration extends Model
             return 'Skrining / Pemeriksaan Poli';
         }
 
-        if ($this->prescription && $this->prescription->status !== 'diserahkan') {
+        $prescriptions = $this->relationLoaded('prescriptions')
+            ? $this->prescriptions
+            : $this->prescriptions()->get();
+
+        if ($prescriptions->contains(fn (Prescription $p) => $p->status !== 'diserahkan')) {
             return 'Antrean Depo Farmasi';
         }
 

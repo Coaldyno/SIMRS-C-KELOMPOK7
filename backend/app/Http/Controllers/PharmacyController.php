@@ -63,7 +63,7 @@ class PharmacyController extends Controller
                 });
             })
             ->when($category !== '', fn ($q) => $q->where('category', $category))
-            ->when($stockFilter === 'low', fn ($q) => $q->where('stock', '<=', 25))
+            ->when(in_array($stockFilter, ['low', 'menipis'], true), fn ($q) => $q->where('stock', '<=', 25))
             ->when($stockFilter === 'safe', fn ($q) => $q->where('stock', '>', 25))
             ->withSum([
                 'prescriptionItems as dispensed_qty' => fn ($q) => $q->whereHas(
@@ -101,6 +101,22 @@ class PharmacyController extends Controller
             'category',
             'stockFilter'
         ));
+    }
+
+    public function restock(Request $request, Medicine $medicine): RedirectResponse
+    {
+        $validated = $request->validate([
+            'add_stock' => ['required', 'integer', 'min:1', 'max:100000'],
+        ], [
+            'add_stock.required' => 'Jumlah penambahan stok obat wajib diisi.',
+            'add_stock.min' => 'Jumlah penambahan stok minimal 1.',
+        ]);
+
+        $added = (int) $validated['add_stock'];
+        $medicine->increment('stock', $added);
+
+        return redirect()->route('pharmacy.stock')
+            ->with('success', "Stok {$medicine->name} berhasil ditambah +{$added} {$medicine->unit} (Total stok tersedia: {$medicine->fresh()->stock} {$medicine->unit}).");
     }
 
     public function show(Prescription $prescription): View
@@ -167,11 +183,17 @@ class PharmacyController extends Controller
                 'dispensed_at' => now(),
             ]);
 
-            Billing::syncFromRegistration($prescription->registration);
+            if ($prescription->registration->status === 'selesai') {
+                Billing::syncFromRegistration($prescription->registration->fresh(['polyclinic', 'doctor', 'prescriptions.items', 'billing']));
+            }
         });
 
+        $nextMsg = $prescription->registration->status === 'selesai'
+            ? 'Pasien diteruskan ke Kasir / Verifikasi Klaim.'
+            : 'Status poliklinik pasien masih DIPERIKSA (menunggu evaluasi penunjang oleh dokter).';
+
         return redirect()->route('pharmacy.index')
-            ->with('success', "Obat untuk E-Resep {$prescription->prescription_number} ({$prescription->registration->patient->name}) telah diserahkan. Pasien diteruskan ke Kasir / Verifikasi Klaim.");
+            ->with('success', "Obat untuk E-Resep {$prescription->prescription_number} ({$prescription->registration->patient->name}) telah diserahkan. {$nextMsg}");
     }
 
     public function printLabel(Prescription $prescription): View

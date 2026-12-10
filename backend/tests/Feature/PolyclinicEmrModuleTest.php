@@ -185,4 +185,94 @@ class PolyclinicEmrModuleTest extends TestCase
             ->assertOk()
             ->assertSee($registration->medicalRecord->control_letter_number);
     }
+
+    public function test_doctor_can_prescribe_initial_medicine_during_lab_order_and_add_follow_up_prescription_later(): void
+    {
+        $this->seed(DatabaseSeeder::class);
+        $dokter = User::query()->where('username', 'dokter.umum')->firstOrFail();
+        $farmasi = User::query()->where('username', 'farmasi')->firstOrFail();
+        $paracetamol = Medicine::query()->where('code', 'OBT-001')->firstOrFail();
+        $cefixime = Medicine::query()->where('code', 'OBT-009')->firstOrFail();
+        $registration = $this->createWaitingRegistration();
+
+        // Tahap 1: Dokter order Lab sekaligus meresepkan obat awal (Paracetamol)
+        $this->actingAs($dokter)->post(route('emr.soap.save', $registration), [
+            'blood_pressure' => '120/80',
+            'temperature' => 39.0,
+            'weight' => 64.0,
+            'subjective' => 'Demam tinggi 3 hari, nyeri badan.',
+            'objective' => 'Suhu 39.0 C, perlu cek darah lengkap.',
+            'icd10_code' => 'R50.9',
+            'plan' => 'Order lab darah lengkap + antipiretik awal.',
+            'follow_up_type' => 'penunjang_diagnostik',
+            'diagnostic_notes' => 'Darah Lengkap & Widal',
+            'items' => [
+                [
+                    'medicine_id' => $paracetamol->id,
+                    'quantity' => 6,
+                    'dosage' => '3 x 1 Tablet',
+                    'instructions' => 'Bila demam',
+                ],
+            ],
+        ])->assertRedirect(route('emr.examine', $registration));
+
+        $registration->refresh();
+        $this->assertSame('diperiksa', $registration->status);
+        $this->assertCount(1, $registration->prescriptions);
+
+        // Refresh halaman pemeriksaan tetap menampilkan obat yang sudah disimpan
+        $this->actingAs($dokter)
+            ->get(route('emr.examine', $registration))
+            ->assertOk()
+            ->assertSee($registration->prescriptions->first()->prescription_number);
+
+        // Farmasi menyerahkan resep tahap 1 terlebih dahulu
+        $firstRx = $registration->prescriptions->firstOrFail();
+        $this->actingAs($farmasi)->post(route('pharmacy.dispense', $firstRx), [
+            'review_patient' => '1',
+            'review_drug' => '1',
+            'review_dose' => '1',
+        ])->assertRedirect(route('pharmacy.index'));
+
+        $this->assertSame('diserahkan', $firstRx->fresh()->status);
+
+        // Tahap 2: Hasil lab keluar, dokter menerbitkan resep susulan (Cefixime) & selesaikan kunjungan
+        $this->actingAs($dokter)->post(route('emr.soap.save', $registration), [
+            'blood_pressure' => '118/78',
+            'temperature' => 37.8,
+            'weight' => 64.0,
+            'subjective' => 'Demam mulai turun, hasil lab mengarah infeksi bakteri.',
+            'objective' => 'Leukositosis pada hasil darah lengkap.',
+            'icd10_code' => 'A01.0',
+            'plan' => 'Tambahkan antibiotik Cefixime 200 mg selama 5 hari.',
+            'follow_up_type' => 'selesai_layanan',
+            'items' => [
+                [
+                    'medicine_id' => $cefixime->id,
+                    'quantity' => 10,
+                    'dosage' => '2 x 1 Kapsul',
+                    'instructions' => 'Habiskan sesudah makan',
+                ],
+            ],
+        ])->assertRedirect(route('emr.index'));
+
+        $registration->refresh();
+        $this->assertSame('selesai', $registration->status);
+        $this->assertCount(2, $registration->prescriptions);
+        $this->assertFalse($registration->isReadyForBilling());
+
+        // Farmasi menyerahkan resep susulan #2
+        $secondRx = $registration->prescriptions->last();
+        $this->actingAs($farmasi)->post(route('pharmacy.dispense', $secondRx), [
+            'review_patient' => '1',
+            'review_drug' => '1',
+            'review_dose' => '1',
+        ])->assertRedirect(route('pharmacy.index'));
+
+        $registration->refresh();
+        $this->assertTrue($registration->isReadyForBilling());
+
+        $expectedMedicineTotal = (6 * (float) $paracetamol->price) + (10 * (float) $cefixime->price);
+        $this->assertSame($expectedMedicineTotal, (float) $registration->billing->medicine_total);
+    }
 }

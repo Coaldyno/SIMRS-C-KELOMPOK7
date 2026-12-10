@@ -21,7 +21,9 @@
     @php
         $mr = $registration->medicalRecord;
         $canInputSoap = auth()->user()->hasRole('dokter');
-        $existingItems = $registration->prescription?->items ?? collect();
+        $dispensedPrescriptions = $registration->prescriptions->where('status', 'diserahkan');
+        $editablePrescription = $registration->prescriptions->firstWhere('status', '!=', 'diserahkan');
+        $existingItems = $editablePrescription?->items ?? collect();
     @endphp
 
     {{-- Banner Identitas Pasien & Peringatan Klinis --}}
@@ -311,23 +313,50 @@
                     >{{ old('plan', $mr?->plan) }}</textarea>
                 </div>
 
-                {{-- Builder E-Resep Obat --}}
+                {{-- Builder E-Resep Obat (Mendukung Resep Awal & Resep Susulan Pasca Lab) --}}
                 <div class="border border-slate-200 rounded overflow-hidden">
-                    <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                    <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-3">
                         <div>
-                            <div class="text-xs font-bold text-slate-800">E-Resep Instalasi Farmasi Rawat Jalan (Opsional)</div>
-                            <div class="text-[11px] text-slate-500">Kosongkan tabel obat apabila pasien tidak memerlukan resep obat (langsung ke Kasir/Klaim).</div>
+                            <div class="text-xs font-bold text-slate-800">
+                                @if($dispensedPrescriptions->isNotEmpty() && ! $editablePrescription)
+                                    E-Resep Susulan / Tambahan Instalasi Farmasi (Opsional)
+                                @else
+                                    E-Resep Instalasi Farmasi Rawat Jalan (Opsional)
+                                @endif
+                            </div>
+                            <div class="text-[11px] text-slate-500">
+                                @if($dispensedPrescriptions->isNotEmpty() && ! $editablePrescription)
+                                    Resep sebelumnya sudah diserahkan Farmasi. Tambahkan obat di bawah bila dokter perlu meresepkan obat susulan (misal setelah hasil Lab/Radiologi keluar).
+                                @elseif($editablePrescription)
+                                    Resep <span class="code-data font-semibold text-[#0B6B8A]">{{ $editablePrescription->prescription_number }}</span> ({{ strtoupper($editablePrescription->status) }}) tersimpan di antrean Farmasi &amp; masih dapat diperbarui sebelum diserahkan.
+                                @else
+                                    Obat yang diisi langsung tersimpan &amp; diteruskan ke antrean Depo Farmasi (termasuk saat Order Lab/Radiologi). Kosongkan bila tidak perlu obat.
+                                @endif
+                            </div>
                         </div>
-                        @if($canInputSoap && $registration->prescription?->status !== 'diserahkan')
-                            <button type="button" onclick="addMedicineRow()" class="px-3 py-1 rounded-md border border-[#CBE4EE] bg-[#EBF5FA] hover:bg-[#d6ecf3] text-[#0B6B8A] text-xs font-semibold cursor-pointer">
+                        @if($canInputSoap)
+                            <button type="button" onclick="addMedicineRow()" class="shrink-0 px-3 py-1 rounded-md border border-[#CBE4EE] bg-[#EBF5FA] hover:bg-[#d6ecf3] text-[#0B6B8A] text-xs font-semibold cursor-pointer">
                                 + Tambah Obat
                             </button>
                         @endif
                     </div>
 
-                    @if($registration->prescription?->status === 'diserahkan')
-                        <div class="px-4 py-2 bg-emerald-50 border-b border-emerald-200 text-xs text-emerald-900">
-                            Resep <strong>{{ $registration->prescription->prescription_number }}</strong> telah diserahkan oleh Depo Farmasi sehingga daftar obat dikunci.
+                    @if($dispensedPrescriptions->isNotEmpty())
+                        <div class="px-4 py-3 bg-emerald-50/70 border-b border-emerald-200 text-xs text-emerald-950 space-y-2">
+                            <div class="font-semibold text-emerald-900">Riwayat E-Resep Kunjungan Ini yang Sudah Diserahkan Farmasi ({{ $dispensedPrescriptions->count() }} resep):</div>
+                            @foreach($dispensedPrescriptions as $doneRx)
+                                <div class="bg-white/90 border border-emerald-200 rounded px-3 py-2">
+                                    <div class="flex items-center justify-between text-[11px] mb-1">
+                                        <span class="font-bold code-data text-emerald-900">{{ $doneRx->prescription_number }}</span>
+                                        <span class="text-slate-500 code-data">Diserahkan {{ $doneRx->dispensed_at?->format('d/m/Y H:i') }} WIB</span>
+                                    </div>
+                                    <ul class="list-disc list-inside text-[11px] text-slate-700 space-y-0.5">
+                                        @foreach($doneRx->items as $doneItem)
+                                            <li><strong>{{ $doneItem->medicine->name }}</strong> — {{ $doneItem->quantity }} {{ $doneItem->medicine->unit }} ({{ $doneItem->dosage }}{{ $doneItem->instructions ? ', '.$doneItem->instructions : '' }})</li>
+                                        @endforeach
+                                    </ul>
+                                </div>
+                            @endforeach
                         </div>
                     @endif
 
@@ -335,7 +364,7 @@
                         @forelse($existingItems as $idx => $item)
                             <div class="grid grid-cols-12 gap-2 items-center prescription-row">
                                 <div class="col-span-5">
-                                    <select name="items[{{ $idx }}][medicine_id]" @disabled(! $canInputSoap || $registration->prescription?->status === 'diserahkan') class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white">
+                                    <select name="items[{{ $idx }}][medicine_id]" @disabled(! $canInputSoap) class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded bg-white">
                                         <option value="">-- Pilih Obat --</option>
                                         @foreach($medicines as $med)
                                             <option value="{{ $med->id }}" @selected($item->medicine_id === $med->id)>
@@ -345,16 +374,16 @@
                                     </select>
                                 </div>
                                 <div class="col-span-2">
-                                    <input type="number" name="items[{{ $idx }}][quantity]" value="{{ $item->quantity }}" min="1" placeholder="Jml" @disabled(! $canInputSoap || $registration->prescription?->status === 'diserahkan') class="w-full px-2.5 py-1.5 text-xs code-data border border-slate-300 rounded">
+                                    <input type="number" name="items[{{ $idx }}][quantity]" value="{{ $item->quantity }}" min="1" placeholder="Jml" @disabled(! $canInputSoap) class="w-full px-2.5 py-1.5 text-xs code-data border border-slate-300 rounded">
                                 </div>
                                 <div class="col-span-2">
-                                    <input type="text" name="items[{{ $idx }}][dosage]" value="{{ $item->dosage }}" placeholder="3 x 1" @disabled(! $canInputSoap || $registration->prescription?->status === 'diserahkan') class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded">
+                                    <input type="text" name="items[{{ $idx }}][dosage]" value="{{ $item->dosage }}" placeholder="3 x 1" @disabled(! $canInputSoap) class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded">
                                 </div>
                                 <div class="col-span-2">
-                                    <input type="text" name="items[{{ $idx }}][instructions]" value="{{ $item->instructions }}" placeholder="Sesudah makan" @disabled(! $canInputSoap || $registration->prescription?->status === 'diserahkan') class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded">
+                                    <input type="text" name="items[{{ $idx }}][instructions]" value="{{ $item->instructions }}" placeholder="Sesudah makan" @disabled(! $canInputSoap) class="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded">
                                 </div>
                                 <div class="col-span-1 text-right">
-                                    @if($canInputSoap && $registration->prescription?->status !== 'diserahkan')
+                                    @if($canInputSoap)
                                         <button type="button" onclick="this.closest('.prescription-row').remove()" class="px-2 py-1 text-xs text-rose-700 hover:bg-rose-50 rounded cursor-pointer">Hapus</button>
                                     @endif
                                 </div>
