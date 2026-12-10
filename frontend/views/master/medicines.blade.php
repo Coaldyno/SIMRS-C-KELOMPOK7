@@ -174,31 +174,51 @@
                  ({{ $medicines->firstItem() ?? 0 }}–{{ $medicines->lastItem() ?? 0 }})
              </div>
 
-             <div class="inline-flex items-center gap-1 code-data">
-                 @if ($medicines->onFirstPage())
-                     <span class="px-2.5 py-1 rounded border border-slate-200 text-slate-300 cursor-not-allowed">&lt;</span>
-                 @else
-                     <a href="{{ $medicines->previousPageUrl() }}" class="px-2.5 py-1 rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 font-semibold">&lt;</a>
-                 @endif
+                <div class="inline-flex items-center gap-1 code-data">
+                    {{-- Tombol Panah Kiri (<) --}}
+                    @if ($medicines->onFirstPage())
+                        <span class="px-2.5 py-1 rounded border border-slate-200 text-slate-300 cursor-not-allowed">&lt;</span>
+                    @else
+                        <a href="{{ $medicines->previousPageUrl() }}" class="px-2.5 py-1 rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 font-semibold">&lt;</a>
+                    @endif
 
-                 @for ($page = 1; $page <= $medicines->lastPage(); $page++)
-                     @php
-                         $start = ($page - 1) * $medicines->perPage() + 1;
-                         $end = min($page * $medicines->perPage(), $medicines->total());
-                     @endphp
-                     @if ($page == $medicines->currentPage())
-                         <span class="px-2.5 py-1 rounded bg-teal-700 text-white font-semibold">{{ $start }}–{{ $end }}</span>
-                     @else
-                         <a href="{{ $medicines->url($page) }}" class="px-2.5 py-1 rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-100">{{ $start }}–{{ $end }}</a>
-                     @endif
-                 @endfor
+                    @php
+                        $current = $medicines->currentPage();
+                        $last = $medicines->lastPage();
+                        $pagesToShow = collect([1, $current - 1, $current, $current + 1, $last])
+                            ->filter(fn ($p) => $p >= 1 && $p <= $last)
+                            ->unique()
+                            ->sort()
+                            ->values();
+                        $prevPage = null;
+                    @endphp
 
-                 @if ($medicines->hasMorePages())
-                     <a href="{{ $medicines->nextPageUrl() }}" class="px-2.5 py-1 rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 font-semibold">&gt;</a>
-                 @else
-                     <span class="px-2.5 py-1 rounded border border-slate-200 text-slate-300 cursor-not-allowed">&gt;</span>
-                 @endif
-             </div>
+                    @foreach ($pagesToShow as $page)
+                        @if ($prevPage !== null && $page - $prevPage > 1)
+                            <span class="px-1.5 py-1 text-slate-400">...</span>
+                        @endif
+
+                        @php
+                            $start = ($page - 1) * $medicines->perPage() + 1;
+                            $end = min($page * $medicines->perPage(), $medicines->total());
+                        @endphp
+
+                        @if ($page == $current)
+                            <span class="px-2.5 py-1 rounded bg-teal-700 text-white font-semibold">{{ $start }}–{{ $end }}</span>
+                        @else
+                            <a href="{{ $medicines->url($page) }}" class="px-2.5 py-1 rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-100">{{ $start }}–{{ $end }}</a>
+                        @endif
+
+                        @php $prevPage = $page; @endphp
+                    @endforeach
+
+                    {{-- Tombol Panah Kanan (>) --}}
+                    @if ($medicines->hasMorePages())
+                        <a href="{{ $medicines->nextPageUrl() }}" class="px-2.5 py-1 rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 font-semibold">&gt;</a>
+                    @else
+                        <span class="px-2.5 py-1 rounded border border-slate-200 text-slate-300 cursor-not-allowed">&gt;</span>
+                    @endif
+                </div>
          </div>
      </div>
 @endsection
