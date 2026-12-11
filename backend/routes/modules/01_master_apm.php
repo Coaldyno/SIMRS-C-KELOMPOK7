@@ -17,6 +17,8 @@ Route::prefix('apm')->name('apm.')->group(function () {
 Route::middleware(['auth', 'role:admin'])->prefix('master')->name('master.')->group(function () {
     Route::get('/employee-accounts', [EmployeeAccountController::class, 'index'])->name('employee-accounts.index');
     Route::post('/employee-accounts', [EmployeeAccountController::class, 'store'])->name('employee-accounts.store');
+    Route::put('/employee-accounts/{account}', [EmployeeAccountController::class, 'update'])->name('employee-accounts.update');
+    Route::delete('/employee-accounts/{account}', [EmployeeAccountController::class, 'destroy'])->name('employee-accounts.destroy');
 
     Route::get('/polyclinics', [MasterController::class, 'polyclinics'])->name('polyclinics.index');
     Route::post('/polyclinics', [MasterController::class, 'storePolyclinic'])->name('polyclinics.store');
