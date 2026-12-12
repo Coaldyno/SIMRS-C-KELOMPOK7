@@ -6,9 +6,11 @@ use App\Models\Doctor;
 use App\Models\Medicine;
 use App\Models\Polyclinic;
 use App\Models\User;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class MasterController extends Controller
@@ -91,57 +93,75 @@ class MasterController extends Controller
             : null;
 
         $doctors = Doctor::query()
-            ->with(['polyclinic', 'user'])
+            ->with('polyclinic')
             ->orderBy('polyclinic_id')
             ->orderBy('name')
             ->get();
 
         $polyclinics = Polyclinic::query()->where('is_active', true)->orderBy('name')->get();
-        $doctorUsers = User::query()->where('role', 'dokter')->orderBy('name')->get();
+        $doctorUsers = User::query()
+            ->where('role', 'dokter')
+            ->where(function ($query) use ($editDoctor) {
+                $query->whereDoesntHave('doctor');
+                if ($editDoctor?->user_id) {
+                    $query->orWhere('id', $editDoctor->user_id);
+                }
+            })
+            ->orderBy('name')
+            ->get();
 
         return view('master.doctors', compact('doctors', 'polyclinics', 'doctorUsers', 'editDoctor'));
     }
 
     public function storeDoctor(Request $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'polyclinic_id' => ['required', 'exists:polyclinics,id'],
-            'user_id' => ['nullable', 'exists:users,id'],
-            'sip_number' => ['required', 'string', 'max:60', 'unique:doctors,sip_number'],
-            'name' => ['required', 'string', 'max:150'],
-            'specialization' => ['required', 'string', 'max:120'],
-            'consultation_fee' => ['required', 'numeric', 'min:0'],
-            'schedule_notes' => ['nullable', 'string', 'max:180'],
-            'is_active' => ['nullable', 'boolean'],
-        ]);
-
-        $validated['is_active'] = $request->boolean('is_active', true);
-
-        Doctor::create($validated);
+        $doctor = new Doctor;
+        $this->saveDoctor($doctor, $this->validateDoctor($request));
 
         return redirect()->route('master.doctors.index')
-            ->with('success', "Data Dokter {$validated['name']} berhasil ditambahkan.");
+            ->with('success', "Data Dokter {$doctor->name} berhasil ditambahkan.");
     }
 
     public function updateDoctor(Request $request, Doctor $doctor): RedirectResponse
     {
+        $this->saveDoctor($doctor, $this->validateDoctor($request, $doctor));
+
+        return redirect()->route('master.doctors.index')
+            ->with('success', "Data Dokter {$doctor->name} berhasil diperbarui.");
+    }
+
+    private function validateDoctor(Request $request, ?Doctor $doctor = null): array
+    {
         $validated = $request->validate([
             'polyclinic_id' => ['required', 'exists:polyclinics,id'],
-            'user_id' => ['nullable', 'exists:users,id'],
-            'sip_number' => ['required', 'string', 'max:60', Rule::unique('doctors', 'sip_number')->ignore($doctor->id)],
+            'user_id' => [
+                'bail', 'nullable', 'integer',
+                Rule::exists(User::class, 'id')->where('role', 'dokter'),
+                Rule::unique(Doctor::class, 'user_id')->ignore($doctor?->id),
+            ],
+            'sip_number' => ['required', 'string', 'max:60', Rule::unique(Doctor::class, 'sip_number')->ignore($doctor?->id)],
             'name' => ['required', 'string', 'max:150'],
             'specialization' => ['required', 'string', 'max:120'],
             'consultation_fee' => ['required', 'numeric', 'min:0'],
             'schedule_notes' => ['nullable', 'string', 'max:180'],
             'is_active' => ['nullable', 'boolean'],
+        ], [
+            'user_id.exists' => 'Pilih akun dengan peran Dokter Pemeriksa.',
+            'user_id.unique' => 'Akun login ini sudah tertaut ke profil dokter lain.',
         ]);
 
-        $validated['is_active'] = $request->boolean('is_active');
+        $validated['is_active'] = $request->boolean('is_active', $doctor === null);
 
-        $doctor->update($validated);
+        return $validated;
+    }
 
-        return redirect()->route('master.doctors.index')
-            ->with('success', "Data Dokter {$doctor->name} berhasil diperbarui.");
+    private function saveDoctor(Doctor $doctor, array $validated): void
+    {
+        try {
+            $doctor->fill($validated)->save();
+        } catch (UniqueConstraintViolationException) {
+            throw ValidationException::withMessages(['user_id' => 'Akun login atau nomor SIP sudah digunakan.']);
+        }
     }
 
     public function destroyDoctor(Doctor $doctor): RedirectResponse
@@ -178,14 +198,13 @@ class MasterController extends Controller
             'category' => ['required', 'string', 'max:60'],
             'unit' => ['required', 'string', 'max:40'],
             'price' => ['required', 'numeric', 'min:0'],
-            'stock' => ['required', 'integer', 'min:0'],
             'is_active' => ['nullable', 'boolean'],
         ]);
 
         $validated['code'] = strtoupper(trim($validated['code']));
         $validated['is_active'] = $request->boolean('is_active', true);
 
-        Medicine::create($validated);
+        Medicine::create($validated + ['stock' => 0]);
 
         return redirect()->route('master.medicines.index')
             ->with('success', "Obat {$validated['name']} berhasil ditambahkan ke master farmasi.");
@@ -199,7 +218,6 @@ class MasterController extends Controller
             'category' => ['required', 'string', 'max:60'],
             'unit' => ['required', 'string', 'max:40'],
             'price' => ['required', 'numeric', 'min:0'],
-            'stock' => ['required', 'integer', 'min:0'],
             'is_active' => ['nullable', 'boolean'],
         ]);
 

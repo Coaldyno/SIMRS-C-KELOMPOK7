@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Fillable(['code', 'name', 'category', 'unit', 'price', 'stock', 'is_active'])]
 class Medicine extends Model
 {
+    public const MAX_STOCK = 2_147_483_647;
+
     /** @use HasFactory<MedicineFactory> */
     use HasFactory;
 

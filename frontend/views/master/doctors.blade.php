@@ -118,7 +118,7 @@
                         @checked(old('is_active', $editDoctor ? $editDoctor->is_active : true))
                         class="rounded border-slate-300 text-teal-700 focus:ring-teal-700"
                     >
-                    <span>Dokter Aktif Praktik</span>
+                    <span>Status Praktik · Aktif melayani di poliklinik</span>
                 </label>
 
                 <div class="pt-2">
@@ -141,7 +141,7 @@
                             <th class="py-2.5 px-4">Nama Dokter & SIP</th>
                             <th class="py-2.5 px-3">Poliklinik & Jadwal</th>
                             <th class="py-2.5 px-3 text-right">Jasa Konsultasi</th>
-                            <th class="py-2.5 px-3">Status</th>
+                            <th class="py-2.5 px-3">Status Praktik</th>
                             <th class="py-2.5 px-4 text-right">Aksi</th>
                         </tr>
                     </thead>

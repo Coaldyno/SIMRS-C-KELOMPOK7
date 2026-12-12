@@ -46,7 +46,7 @@
 
                 @if($editAccount)
                     <div>
-                        <label for="employee_status" class="block text-xs font-semibold text-slate-700 mb-1">Status</label>
+                        <label for="employee_status" class="block text-xs font-semibold text-slate-700 mb-1">Status Login</label>
                         <select id="employee_status" name="is_active" required class="{{ $fieldClass }}">
                             @if($editAccount->role === 'admin')
                                 <option value="{{ (int) $editAccount->is_active }}">{{ $editAccount->is_active ? 'Aktif' : 'Nonaktif' }}</option>
@@ -118,7 +118,7 @@
                             <th scope="col" class="px-3 py-3">Pegawai</th>
                             <th scope="col" class="px-3 py-3">Username</th>
                             <th scope="col" class="px-3 py-3">Peran</th>
-                            <th scope="col" class="px-3 py-3">Status</th>
+                            <th scope="col" class="px-3 py-3">Status Login</th>
                             <th scope="col" class="px-3 py-3">Profil Dokter</th>
                             <th scope="col" class="px-3 py-3">Aksi</th>
                         </tr>
@@ -137,8 +137,8 @@
                                 </td>
                                 <td class="px-3 py-2.5">
                                     @if($account->doctor)
-                                        <a href="{{ route('master.doctors.index', ['edit' => $account->doctor->id]) }}" class="font-medium text-teal-700 hover:underline">
-                                            {{ $account->doctor->name }}
+                                        <a href="{{ route('master.doctors.index', ['edit' => $account->doctor->id]) }}" aria-label="Lihat profil {{ $account->doctor->name }}" class="font-medium text-teal-700 hover:underline">
+                                            {{ $account->name === $account->doctor->name ? 'Lihat profil' : $account->doctor->name }}
                                         </a>
                                     @elseif($account->role === 'dokter')
                                         <a href="{{ route('master.doctors.index') }}" class="font-medium text-teal-700 hover:underline">Tautkan profil</a>

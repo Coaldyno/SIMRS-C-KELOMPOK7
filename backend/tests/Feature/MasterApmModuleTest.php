@@ -3,11 +3,14 @@
 namespace Tests\Feature;
 
 use App\Models\Doctor;
+use App\Models\Medicine;
 use App\Models\Patient;
 use App\Models\Polyclinic;
 use App\Models\Registration;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
+use Database\Seeders\MasterAndUserSeeder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -78,5 +81,62 @@ class MasterApmModuleTest extends TestCase
             ->assertOk()
             ->assertSee($reg->queue_code)
             ->assertSee($patient->name);
+    }
+
+    public function test_formulary_can_save_catalog_fields_without_overwriting_stock(): void
+    {
+        $admin = User::factory()->role('admin')->create();
+        $details = [
+            'code' => 'OBT-KATALOG',
+            'name' => 'Obat Katalog Uji',
+            'category' => 'Tablet',
+            'unit' => 'Tablet',
+            'price' => 2000,
+            'stock' => 99,
+            'is_active' => '1',
+        ];
+        $this->actingAs($admin)->post(route('master.medicines.store'), $details)
+            ->assertRedirect(route('master.medicines.index'));
+        $medicine = Medicine::query()->where('code', 'OBT-KATALOG')->firstOrFail();
+        $this->assertSame(0, $medicine->stock);
+
+        $this->get(route('master.medicines.index', ['edit' => $medicine->id]))
+            ->assertOk()->assertSee('Kelola stok di Farmasi')->assertDontSee('name="stock"', false);
+        $this->post(route('pharmacy.stock.restock', $medicine), ['add_stock' => 17])->assertRedirect();
+        $this->put(route('master.medicines.update', $medicine), array_replace($details, ['price' => 2500, 'stock' => 0]))
+            ->assertRedirect(route('master.medicines.index'));
+        $this->assertDatabaseHas(Medicine::class, ['id' => $medicine->id, 'price' => 2500, 'stock' => 17]);
+    }
+
+    public function test_doctor_account_options_and_validation_prevent_reusing_a_link(): void
+    {
+        $this->seed(MasterAndUserSeeder::class);
+        $admin = User::query()->where('username', 'admin')->firstOrFail();
+        $doctor = User::query()->where('username', 'dokter')->firstOrFail()->doctor()->firstOrFail();
+        $other = User::query()->where('username', 'dokter.umum')->firstOrFail();
+        $available = User::factory()->role('dokter')->create(['username' => 'dokter.tersedia']);
+        $index = route('master.doctors.index');
+        $edit = route('master.doctors.index', ['edit' => $doctor->id]);
+        $details = $doctor->only(['polyclinic_id', 'user_id', 'sip_number', 'name', 'specialization', 'consultation_fee']);
+
+        $this->actingAs($admin)->get($index)->assertOk()
+            ->assertSee('Status Praktik')->assertSee('(dokter.tersedia)')
+            ->assertDontSee('(dokter)')->assertDontSee('(dokter.umum)');
+        $this->get($edit)->assertOk()->assertSee('(dokter)')->assertDontSee('(dokter.umum)');
+        $this->get(route('master.employee-accounts.index'))->assertOk()->assertSee('Status Login')->assertSee('Lihat profil');
+
+        $this->post(route('master.doctors.store'), array_replace($details, ['sip_number' => 'SIP-UJI-BARU']))
+            ->assertSessionHasErrors('user_id');
+        $this->put(route('master.doctors.update', $doctor), array_replace($details, ['user_id' => $other->id]))
+            ->assertSessionHasErrors('user_id');
+        $this->put(route('master.doctors.update', $doctor), array_replace($details, ['user_id' => $admin->id]))
+            ->assertSessionHasErrors('user_id');
+        $this->put(route('master.doctors.update', $doctor), $details)->assertRedirect($index);
+        $this->put(route('master.doctors.update', $doctor), array_replace($details, ['user_id' => $available->id]))
+            ->assertRedirect($index);
+
+        $this->assertDatabaseHas(Doctor::class, ['id' => $doctor->id, 'user_id' => $available->id]);
+        $this->expectException(UniqueConstraintViolationException::class);
+        Doctor::create(array_replace($details, ['sip_number' => 'SIP-UJI-GANDA', 'user_id' => $available->id]));
     }
 }

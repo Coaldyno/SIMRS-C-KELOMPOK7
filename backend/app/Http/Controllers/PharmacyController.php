@@ -4,11 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Models\Billing;
 use App\Models\Medicine;
+use App\Models\MedicineStockAdjustment;
 use App\Models\Prescription;
 use App\Models\PrescriptionItem;
+use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 class PharmacyController extends Controller
@@ -48,6 +51,9 @@ class PharmacyController extends Controller
         $search = trim((string) $request->query('q', ''));
         $category = trim((string) $request->query('category', ''));
         $stockFilter = $request->query('stock_filter', 'all');
+        $correctionMedicine = $request->filled('correct')
+            ? Medicine::query()->findOrFail($request->integer('correct'))
+            : null;
 
         $categories = Medicine::query()
             ->select('category')
@@ -82,6 +88,13 @@ class PharmacyController extends Controller
             ->limit(10)
             ->get();
 
+        $adjustments = MedicineStockAdjustment::query()
+            ->with('medicine:id,code,name,unit')
+            ->latest('id')
+            ->paginate(10, ['*'], 'adjustments_page')
+            ->appends($request->only(['q', 'category', 'stock_filter']))
+            ->fragment('riwayat-stok');
+
         $stockSummary = [
             'total_items' => Medicine::query()->count(),
             'active_items' => Medicine::query()->where('is_active', true)->count(),
@@ -96,6 +109,8 @@ class PharmacyController extends Controller
             'medicines',
             'categories',
             'recentDispensed',
+            'correctionMedicine',
+            'adjustments',
             'stockSummary',
             'search',
             'category',
@@ -113,16 +128,74 @@ class PharmacyController extends Controller
         ]);
 
         $added = (int) $validated['add_stock'];
-        $medicine->increment('stock', $added);
+        $total = DB::transaction(function () use ($request, $medicine, $added) {
+            $lockedMedicine = Medicine::query()->lockForUpdate()->findOrFail($medicine->id);
+            $total = $lockedMedicine->stock + $added;
+            if ($total > Medicine::MAX_STOCK) {
+                throw ValidationException::withMessages(['add_stock' => 'Total stok melebihi batas penyimpanan.']);
+            }
+
+            $this->saveStockAdjustment($lockedMedicine, $request->user(), MedicineStockAdjustment::RESTOCK, $total);
+
+            return $total;
+        }, 3);
 
         return redirect()->route('pharmacy.stock')
-            ->with('success', "Stok {$medicine->name} berhasil ditambah +{$added} {$medicine->unit} (Total stok tersedia: {$medicine->fresh()->stock} {$medicine->unit}).");
+            ->with('success', "Stok {$medicine->name} berhasil ditambah +{$added} {$medicine->unit} (Total stok tersedia: {$total} {$medicine->unit}).");
+    }
+
+    public function correctStock(Request $request, Medicine $medicine): RedirectResponse
+    {
+        $validated = $request->validate([
+            'expected_stock' => ['required', 'integer'],
+            'stock_after' => ['required', 'integer', 'min:0', 'max:'.Medicine::MAX_STOCK],
+            'reason' => ['required', 'string', 'max:255'],
+        ], [
+            'stock_after.required' => 'Jumlah stok hasil pemeriksaan wajib diisi.',
+            'stock_after.min' => 'Jumlah stok hasil pemeriksaan minimal 0.',
+            'reason.required' => 'Alasan koreksi stok wajib diisi.',
+        ]);
+
+        $total = (int) $validated['stock_after'];
+        DB::transaction(function () use ($request, $medicine, $validated, $total) {
+            $lockedMedicine = Medicine::query()->lockForUpdate()->findOrFail($medicine->id);
+            if ($lockedMedicine->stock !== (int) $validated['expected_stock']) {
+                throw ValidationException::withMessages([
+                    'stock_after' => 'Stok berubah sejak formulir dibuka. Periksa stok terkini sebelum menyimpan koreksi.',
+                ]);
+            }
+            if ($lockedMedicine->stock === $total) {
+                throw ValidationException::withMessages(['stock_after' => 'Jumlah koreksi sama dengan stok saat ini.']);
+            }
+
+            $this->saveStockAdjustment(
+                $lockedMedicine, $request->user(), MedicineStockAdjustment::CORRECTION, $total, $validated['reason']
+            );
+        }, 3);
+
+        return redirect()->route('pharmacy.stock')
+            ->with('success', "Stok {$medicine->name} berhasil dikoreksi menjadi {$total} {$medicine->unit}.");
+    }
+
+    private function saveStockAdjustment(Medicine $medicine, User $operator, string $type, int $total, ?string $reason = null): void
+    {
+        MedicineStockAdjustment::create([
+            'medicine_id' => $medicine->id,
+            'user_id' => $operator->id,
+            'operator_name' => $operator->name,
+            'type' => $type,
+            'stock_before' => $medicine->stock,
+            'stock_after' => $total,
+            'reason' => $reason,
+        ]);
+        $medicine->update(['stock' => $total]);
     }
 
     public function show(Prescription $prescription): View
     {
         if ($prescription->status === 'menunggu') {
-            $prescription->update(['status' => 'ditelaah']);
+            Prescription::query()->whereKey($prescription->id)->where('status', 'menunggu')->update(['status' => 'ditelaah']);
+            $prescription->refresh();
         }
 
         $prescription->load([
@@ -155,40 +228,50 @@ class PharmacyController extends Controller
             'review_dose.accepted' => 'Telaah Tepat Dosis & Aturan Pakai wajib dicentang sebelum penyerahan obat.',
         ]);
 
-        $prescription->load('items.medicine', 'registration');
+        try {
+            $registrationStatus = DB::transaction(function () use ($prescription, $validated, $request) {
+                $lockedPrescription = Prescription::query()->lockForUpdate()->findOrFail($prescription->id);
+                if ($lockedPrescription->status === 'diserahkan') {
+                    return null;
+                }
+                $lockedPrescription->load('items', 'registration');
 
-        foreach ($prescription->items as $item) {
-            if ($item->medicine->stock < $item->quantity) {
-                return back()->withInput()->with(
-                    'error',
-                    "Stok {$item->medicine->name} tidak mencukupi (tersedia {$item->medicine->stock}, dibutuhkan {$item->quantity})."
-                );
-            }
+                foreach ($lockedPrescription->items->sortBy('medicine_id') as $item) {
+                    $medicine = Medicine::query()->lockForUpdate()->findOrFail($item->medicine_id);
+                    if ($medicine->stock < $item->quantity) {
+                        throw ValidationException::withMessages([
+                            'stock' => "Stok {$medicine->name} tidak mencukupi (tersedia {$medicine->stock}, dibutuhkan {$item->quantity}).",
+                        ]);
+                    }
+                    $medicine->decrement('stock', $item->quantity);
+                }
+
+                $lockedPrescription->update([
+                    'pharmacist_id' => $request->user()->id,
+                    'status' => 'diserahkan',
+                    'review_patient' => true,
+                    'review_drug' => true,
+                    'review_dose' => true,
+                    'pharmacy_notes' => $validated['pharmacy_notes'] ?? null,
+                    'dispensed_at' => now(),
+                ]);
+
+                if ($lockedPrescription->registration->status === 'selesai') {
+                    Billing::syncFromRegistration($lockedPrescription->registration->fresh(['polyclinic', 'doctor', 'prescriptions.items', 'billing']));
+                }
+
+                return $lockedPrescription->registration->status;
+            }, 3);
+        } catch (ValidationException $exception) {
+            return back()->withInput()->with('error', $exception->validator->errors()->first());
         }
 
-        DB::transaction(function () use ($prescription, $validated, $request) {
-            foreach ($prescription->items as $item) {
-                Medicine::query()
-                    ->where('id', $item->medicine_id)
-                    ->decrement('stock', $item->quantity);
-            }
+        if ($registrationStatus === null) {
+            return redirect()->route('pharmacy.show', $prescription)
+                ->with('error', 'Resep obat ini sudah tercatat diserahkan sebelumnya.');
+        }
 
-            $prescription->update([
-                'pharmacist_id' => $request->user()->id,
-                'status' => 'diserahkan',
-                'review_patient' => true,
-                'review_drug' => true,
-                'review_dose' => true,
-                'pharmacy_notes' => $validated['pharmacy_notes'] ?? null,
-                'dispensed_at' => now(),
-            ]);
-
-            if ($prescription->registration->status === 'selesai') {
-                Billing::syncFromRegistration($prescription->registration->fresh(['polyclinic', 'doctor', 'prescriptions.items', 'billing']));
-            }
-        });
-
-        $nextMsg = $prescription->registration->status === 'selesai'
+        $nextMsg = $registrationStatus === 'selesai'
             ? 'Pasien diteruskan ke Kasir / Verifikasi Klaim.'
             : 'Status poliklinik pasien masih DIPERIKSA (menunggu evaluasi penunjang oleh dokter).';
 

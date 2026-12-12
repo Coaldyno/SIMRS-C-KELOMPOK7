@@ -80,6 +80,34 @@
         </form>
     </div>
 
+    @if($correctionMedicine)
+        <section id="koreksi-stok" class="bg-white border border-slate-200 rounded-lg p-4 mb-5">
+            <h2 class="text-sm font-semibold text-slate-900">Koreksi Stok {{ $correctionMedicine->name }}</h2>
+            <p class="mt-1 text-xs text-slate-600">
+                Stok tercatat {{ $correctionMedicine->stock }} {{ $correctionMedicine->unit }}.
+                Masukkan jumlah hasil pemeriksaan fisik.
+            </p>
+            <form method="POST" action="{{ route('pharmacy.stock.correct', $correctionMedicine) }}" class="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 items-end">
+                @csrf
+                <input type="hidden" name="expected_stock" value="{{ $correctionMedicine->stock }}">
+                <div>
+                    <label for="stock_after" class="block text-xs font-medium text-slate-600 mb-1">Stok Hasil Pemeriksaan</label>
+                    <input id="stock_after" name="stock_after" type="number" min="0" max="{{ \App\Models\Medicine::MAX_STOCK }}" required
+                        value="{{ old('stock_after') }}" class="w-full px-3 py-2 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-teal-700">
+                </div>
+                <div class="lg:col-span-2">
+                    <label for="stock_reason" class="block text-xs font-medium text-slate-600 mb-1">Alasan Koreksi</label>
+                    <input id="stock_reason" name="reason" maxlength="255" required value="{{ old('reason') }}"
+                        class="w-full px-3 py-2 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-teal-700">
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button type="submit" class="px-3 py-2 rounded-md bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold cursor-pointer">Simpan Koreksi</button>
+                    <a href="{{ route('pharmacy.stock', request()->only(['q', 'category', 'stock_filter'])) }}" class="px-3 py-2 rounded-md border border-slate-300 text-xs font-medium text-slate-700 hover:bg-slate-50">Batal</a>
+                </div>
+            </form>
+        </section>
+    @endif
+
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div class="lg:col-span-8 bg-white border border-slate-200/90 rounded-lg overflow-hidden">
             <div class="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between">
@@ -96,7 +124,7 @@
                             <th class="py-3 px-3 text-center">Terpakai</th>
                             <th class="py-3 px-3 text-center">Sisa Stok</th>
                             <th class="py-3 px-3">Status</th>
-                            <th class="py-3 px-4 text-right">Tambah Stok</th>
+                            <th class="py-3 px-4 text-right">Penyesuaian Stok</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
@@ -134,6 +162,7 @@
                                             min="1"
                                             max="100000"
                                             placeholder="+Jml"
+                                            aria-label="Jumlah stok masuk untuk {{ $med->name }}"
                                             required
                                             class="w-16 px-2 py-1 text-[11px] code-data border border-slate-300 rounded focus:outline-none focus:border-[#0B6B8A]"
                                         >
@@ -141,6 +170,8 @@
                                             + Stok
                                         </button>
                                     </form>
+                                    <a href="{{ route('pharmacy.stock', request()->only(['q', 'category', 'stock_filter']) + ['correct' => $med->id]) }}#koreksi-stok"
+                                        class="block mt-1 text-[11px] font-semibold text-teal-700 hover:underline">Koreksi Stok</a>
                                 </td>
                             </tr>
                         @empty
@@ -153,30 +184,60 @@
             </div>
         </div>
 
-        <div class="lg:col-span-4 bg-white border border-slate-200/90 rounded-lg overflow-hidden">
-            <div class="px-4 py-3.5 border-b border-slate-200">
-                <h2 class="text-sm font-semibold text-slate-900">Log Pengeluaran Obat Terbaru</h2>
-                <p class="text-[11px] text-slate-500 mt-0.5">10 item terakhir yang telah diserahkan ke pasien</p>
-            </div>
-            <div class="divide-y divide-slate-100 text-xs">
-                @forelse($recentDispensed as $log)
-                    <div class="p-3.5 space-y-1">
-                        <div class="flex items-center justify-between">
-                            <span class="font-semibold text-slate-900">{{ $log->medicine->name }}</span>
-                            <span class="font-bold code-data text-[#0B6B8A]">-{{ $log->quantity }} {{ $log->medicine->unit }}</span>
+        <div class="lg:col-span-4 space-y-5">
+            <section id="riwayat-stok" class="bg-white border border-slate-200/90 rounded-lg overflow-hidden">
+                <div class="px-4 py-3.5 border-b border-slate-200">
+                    <h2 class="text-sm font-semibold text-slate-900">Riwayat Penyesuaian Stok</h2>
+                </div>
+                <div class="divide-y divide-slate-100 text-xs">
+                    @forelse($adjustments as $adjustment)
+                        <div class="p-3.5 space-y-1">
+                            <div class="flex items-start justify-between gap-2">
+                                <span class="font-semibold text-slate-900">{{ $adjustment->medicine->name }}</span>
+                                <span class="font-semibold text-teal-700 whitespace-nowrap">
+                                    {{ $adjustment->type === \App\Models\MedicineStockAdjustment::CORRECTION ? 'Koreksi' : 'Stok Masuk' }}
+                                </span>
+                            </div>
+                            <div class="text-slate-700 code-data">{{ $adjustment->stock_before }} → {{ $adjustment->stock_after }} {{ $adjustment->medicine->unit }}</div>
+                            @if($adjustment->reason)
+                                <p class="text-slate-600">{{ $adjustment->reason }}</p>
+                            @endif
+                            <div class="text-[11px] text-slate-500">{{ $adjustment->created_at->format('d/m/Y H:i') }} WIB · {{ $adjustment->operator_name }}</div>
                         </div>
-                        <div class="text-[11px] text-slate-600">
-                            Pasien: <strong>{{ $log->prescription->registration->patient->name }}</strong>
-                            ({{ $log->prescription->prescription_number }})
+                    @empty
+                        <div class="p-6 text-center text-slate-500">Belum ada penyesuaian stok.</div>
+                    @endforelse
+                </div>
+                @if($adjustments->hasPages())
+                    <div class="border-t border-slate-200 px-4 py-3">{{ $adjustments->links() }}</div>
+                @endif
+            </section>
+
+            <section class="bg-white border border-slate-200/90 rounded-lg overflow-hidden">
+                <div class="px-4 py-3.5 border-b border-slate-200">
+                    <h2 class="text-sm font-semibold text-slate-900">Log Pengeluaran Obat Terbaru</h2>
+                    <p class="text-[11px] text-slate-500 mt-0.5">10 item terakhir yang telah diserahkan ke pasien</p>
+                </div>
+                <div class="divide-y divide-slate-100 text-xs">
+                    @forelse($recentDispensed as $log)
+                        <div class="p-3.5 space-y-1">
+                            <div class="flex items-center justify-between">
+                                <span class="font-semibold text-slate-900">{{ $log->medicine->name }}</span>
+                                <span class="font-bold code-data text-[#0B6B8A]">-{{ $log->quantity }} {{ $log->medicine->unit }}</span>
+                            </div>
+                            <div class="text-[11px] text-slate-600">
+                                Pasien: <strong>{{ $log->prescription->registration->patient->name }}</strong>
+                                ({{ $log->prescription->prescription_number }})
+                            </div>
+                            <div class="text-[11px] text-slate-400 code-data">
+                                {{ $log->prescription->dispensed_at?->format('d/m/Y H:i') }} WIB · {{ $log->prescription->pharmacist?->name ?? 'Apoteker IRJ' }}
+                            </div>
                         </div>
-                        <div class="text-[11px] text-slate-400 code-data">
-                            {{ $log->prescription->dispensed_at?->format('d/m/Y H:i') }} WIB · {{ $log->prescription->pharmacist?->name ?? 'Apoteker IRJ' }}
-                        </div>
-                    </div>
-                @empty
-                    <div class="p-6 text-center text-slate-500">Belum ada riwayat pengeluaran obat.</div>
-                @endforelse
-            </div>
+                    @empty
+                        <div class="p-6 text-center text-slate-500">Belum ada riwayat pengeluaran obat.</div>
+                    @endforelse
+                </div>
+            </section>
         </div>
     </div>
 @endsection

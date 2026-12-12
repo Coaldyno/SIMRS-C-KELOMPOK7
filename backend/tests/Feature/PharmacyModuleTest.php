@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Medicine;
+use App\Models\MedicineStockAdjustment;
 use App\Models\Prescription;
 use App\Models\User;
 use Database\Seeders\DatabaseSeeder;
@@ -136,5 +137,45 @@ class PharmacyModuleTest extends TestCase
             ->assertRedirect(route('pharmacy.stock'));
 
         $this->assertSame($beforeStock + 50, $medicine->fresh()->stock);
+        $this->assertDatabaseHas(MedicineStockAdjustment::class, [
+            'medicine_id' => $medicine->id,
+            'user_id' => $farmasi->id,
+            'type' => MedicineStockAdjustment::RESTOCK,
+            'stock_before' => $beforeStock,
+            'stock_after' => $beforeStock + 50,
+        ]);
+    }
+
+    public function test_pharmacist_can_correct_stock_with_a_reason_and_a_current_quantity(): void
+    {
+        $medicine = Medicine::create(['code' => 'OBT-KOREKSI', 'name' => 'Obat Koreksi Uji', 'stock' => 30]);
+        $pharmacist = User::factory()->role('farmasi')->create();
+        $edit = route('pharmacy.stock', ['correct' => $medicine->id]);
+        $correct = route('pharmacy.stock.correct', $medicine);
+        $correction = ['expected_stock' => 30, 'stock_after' => 25, 'reason' => 'Hasil hitung fisik'];
+
+        $this->actingAs(User::factory()->role('perawat')->create())->post($correct, $correction)->assertForbidden();
+        $this->actingAs($pharmacist)->get($edit)->assertOk()->assertSee('Koreksi Stok Obat Koreksi Uji');
+        $this->from($edit)->post($correct, array_replace($correction, ['reason' => '']))
+            ->assertSessionHasErrors('reason');
+
+        $this->post(route('pharmacy.stock.restock', $medicine), ['add_stock' => 5])->assertRedirect();
+        $this->from($edit)->post($correct, $correction)->assertRedirect($edit)->assertSessionHasErrors('stock_after');
+        $this->assertSame(35, $medicine->fresh()->stock);
+        $this->assertDatabaseMissing(MedicineStockAdjustment::class, ['type' => MedicineStockAdjustment::CORRECTION]);
+
+        $this->post($correct, array_replace($correction, ['expected_stock' => 35]))
+            ->assertRedirect(route('pharmacy.stock'));
+        $this->assertSame(25, $medicine->fresh()->stock);
+        $this->assertDatabaseHas(MedicineStockAdjustment::class, [
+            'medicine_id' => $medicine->id,
+            'user_id' => $pharmacist->id,
+            'operator_name' => $pharmacist->name,
+            'type' => MedicineStockAdjustment::CORRECTION,
+            'stock_before' => 35,
+            'stock_after' => 25,
+            'reason' => $correction['reason'],
+        ]);
+        $this->get(route('pharmacy.stock'))->assertOk()->assertSee('Hasil hitung fisik')->assertSee('35 → 25');
     }
 }
